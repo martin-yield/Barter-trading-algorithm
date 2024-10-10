@@ -1,10 +1,11 @@
-use barter_data::{
-    exchange::{binance::spot::BinanceSpot, ExchangeId},
-    streams::Streams,
-    subscription::book::OrderBooksL2,
-};
+use barter_data::exchange::binance::spot::BinanceSpot;
+use barter_data::exchange::ExchangeId;
+use barter_data::streams::reconnect::stream::ReconnectingStream;
+use barter_data::streams::Streams;
+use barter_data::subscription::book::OrderBooksL2;
 use barter_integration::model::instrument::kind::InstrumentKind;
-use tracing::info;
+use futures_util::StreamExt;
+use tracing::{info, warn};
 
 #[rustfmt::skip]
 #[tokio::main]
@@ -38,15 +39,14 @@ async fn main() {
         .unwrap();
 
     // Select the ExchangeId::BinanceSpot stream
-    // Notes:
-    //  - Use `streams.select(ExchangeId)` to interact with the individual exchange streams!
-    //  - Use `streams.join()` to join all exchange streams into a single mpsc::UnboundedReceiver!
-    let mut binance_stream = streams
+    // Note: use `Streams.select(ExchangeId)` to interact with individual exchange streams!
+    let mut l1_stream = streams
         .select(ExchangeId::BinanceSpot)
-        .unwrap();
+        .unwrap()
+        .with_error_handler(|error| warn!(?error, "MarketStream generated error"));
 
-    while let Some(order_book_l2) = binance_stream.recv().await {
-        info!("MarketEvent<OrderBook>: {order_book_l2:?}");
+    while let Some(event) = l1_stream.next().await {
+        info!("{event:?}");
     }
 }
 
